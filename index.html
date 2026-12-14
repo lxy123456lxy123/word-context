@@ -2,9 +2,20 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="词境填空">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#f2f1ec">
+<meta name="description" content="截图背单词，自动生成选词填空文章">
+<meta property="og:title" content="词境填空">
+<meta property="og:description" content="截图背单词 · 自动生成选词填空">
+<meta property="og:image" content="cover.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
@@ -17,8 +28,16 @@ if (location.protocol === 'file:') {
 }
 /* 主题无闪烁应用 */
 try{ if(localStorage.getItem('wcf_theme') === 'dark') document.documentElement.setAttribute('data-theme','dark'); }catch(e){}
+/* 清理旧 service worker（改用 HTTP 缓存自动更新，避免 SW 干扰页面交互） */
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.getRegistrations().then(regs=>{
+    regs.forEach(r=>r.unregister());
+  }).catch(()=>{});
+}
 </script>
 <style>
+/* 隐藏 Netlify 注入的徽标 iframe */
+#nl-badge-frame,#nl-hud-frame{display:none !important}
 /* ============ 设计变量：柔光场 + 液态玻璃 ============ */
 /* 试卷纸墨：纸白底 / 铅笔灰 / 钢笔墨蓝 / 红笔批改 */
 :root{
@@ -91,7 +110,8 @@ body{
   line-break:strict;
   background:var(--bg);color:var(--text);
   min-height:100dvh;display:flex;align-items:center;justify-content:center;
-  touch-action:manipulation;user-select:none;-webkit-user-select:none;
+  touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+  overscroll-behavior:none;
   transition:background .35s ease,color .35s ease;
 }
 button{font-family:inherit;cursor:pointer;touch-action:manipulation;color:inherit;transition:transform .16s cubic-bezier(.22,1,.36,1),background .15s ease,color .15s ease,border-color .15s ease}
@@ -127,14 +147,11 @@ svg[stroke]{stroke-width:1.5}
   position:absolute;inset:0;z-index:1;
   overflow-y:auto;overscroll-behavior:contain;
   padding-bottom:calc(96px + env(safe-area-inset-bottom));
-  scrollbar-width:thin;scrollbar-color:rgba(28,32,38,.25) transparent;
+  scrollbar-width:none;-ms-overflow-style:none;
 }
 .app-scroll.locked{overflow:hidden}
-.app-scroll::-webkit-scrollbar{width:6px}
+.app-scroll::-webkit-scrollbar{width:0;height:0}
 .app-scroll::-webkit-scrollbar-track{background:transparent}
-.app-scroll::-webkit-scrollbar-thumb{border-radius:999px;background:rgba(28,32,38,.25)}
-html[data-theme="dark"] .app-scroll{scrollbar-color:rgba(232,234,238,.2) transparent}
-html[data-theme="dark"] .app-scroll::-webkit-scrollbar-thumb{background:rgba(232,234,238,.2)}
 header{
   position:sticky;top:0;z-index:50;
   background:var(--head-bg);
@@ -183,6 +200,7 @@ main{padding:16px 16px 8px}
 }
 .card-title{font-size:16px;font-weight:700;margin:0 0 16px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .card-title .hint{font-weight:400;font-size:12px;color:var(--muted)}
+.word-meta{font-size:11.5px;color:var(--muted);margin:-8px 0 12px;letter-spacing:.1px}
 
 /* 成绩卡：唯一的主角时刻 */
 .result-card{text-align:center;padding:24px 20px}
@@ -247,6 +265,24 @@ html[data-theme="dark"] .chip.on{background:#e8eaf0;color:#14161a}
   transition:transform .16s cubic-bezier(.22,1,.36,1),background .15s;
 }
 .word-chip:active{transform:scale(.96)}
+.word-chip.on::before{content:'✓';font-size:12px;font-weight:700;margin-right:-1px;opacity:.75}
+.word-chip.off{background:var(--surface-2);color:var(--muted);border-color:var(--hairline-soft)}
+.word-chip.off::before{content:'';display:none}
+.pick-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:10px}
+.pick-bar .hint{flex:1;min-width:70px;font-size:12px;color:var(--muted)}
+.pick-btn{
+  border:1px solid var(--hairline);background:var(--surface);color:var(--text-2);
+  border-radius:8px;padding:5px 10px;font-size:12px;font-weight:500;
+  transition:transform .16s cubic-bezier(.22,1,.36,1),background .15s;
+}
+.pick-btn:active{transform:scale(.96)}
+.wrong-item.sel{background:var(--accent-soft);border-radius:10px}
+.wrong-item .wsel{
+  width:19px;height:19px;flex:none;border-radius:50%;border:1.5px solid var(--hairline);
+  display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#fff;
+  transition:background .15s,border-color .15s;
+}
+.wrong-item.sel .wsel{background:var(--accent);border-color:var(--accent)}
 .word-chip .x{
   width:20px;height:20px;border-radius:6px;background:transparent;
   color:inherit;border:none;font-size:12px;line-height:1;
@@ -305,8 +341,10 @@ html[data-theme="dark"] .cn-toggle.on{background:#e8eaf0;color:#14161a}
 .quiz-card.fullscreen{
   position:absolute;inset:0;z-index:85;margin:0;border:none;border-radius:0;
   overflow-y:auto;overscroll-behavior:contain;
+  scrollbar-width:none;-ms-overflow-style:none;
   padding:24px 20px calc(24px + env(safe-area-inset-bottom));
 }
+.quiz-card.fullscreen::-webkit-scrollbar{width:0;height:0}
 .quiz-card.fullscreen .article{font-size:19px;line-height:2.05}
 .quiz-card.fullscreen .blank{font-size:17px;min-width:72px}
 .quiz-card.fullscreen .bank-chip{font-size:15px;padding:10px 18px}
@@ -536,12 +574,11 @@ nav{
   box-shadow:16px 0 40px -24px rgba(20,22,26,.3);
   transform:translateX(-105%);transition:transform .24s cubic-bezier(.22,1,.36,1);
   overflow:hidden;
-  scrollbar-width:thin;scrollbar-color:rgba(28,32,38,.25) transparent;
+  scrollbar-width:none;-ms-overflow-style:none;
   padding:calc(16px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom));
 }
 html[data-theme="dark"] .sidebar{box-shadow:none}
-.sidebar::-webkit-scrollbar{width:5px}
-.sidebar::-webkit-scrollbar-thumb{border-radius:999px;background:rgba(28,32,38,.25)}
+.sidebar::-webkit-scrollbar{width:0;height:0}
 .sidebar.show{transform:translateX(0)}
 .side-head{display:flex;align-items:center;justify-content:space-between;margin:0 0 16px}
 .side-head b{font-size:17px;font-weight:700}
@@ -559,10 +596,8 @@ html[data-theme="dark"] .sidebar{box-shadow:none}
 .side-row small{display:block;font-size:12px;color:var(--muted);font-weight:400;margin-top:2px;word-break:break-all}
 #setPillBtn{width:100%}
 .set-body{height:0;opacity:0;overflow:hidden;transition:height .2s cubic-bezier(.22,1,.36,1),opacity .16s ease}
-.set-body.open{opacity:1;overflow-y:auto;max-height:calc(100% - 244px);overscroll-behavior:contain}
-.set-body::-webkit-scrollbar{width:5px}
-.set-body::-webkit-scrollbar-thumb{border-radius:999px;background:rgba(28,32,38,.25)}
-html[data-theme="dark"] .set-body::-webkit-scrollbar-thumb{background:rgba(232,234,238,.2)}
+.set-body.open{opacity:1;overflow-y:auto;max-height:calc(100% - 244px);overscroll-behavior:contain;scrollbar-width:none;-ms-overflow-style:none}
+.set-body::-webkit-scrollbar{width:0;height:0}
 .set-body .card{opacity:0;transition:opacity .06s ease}
 .set-body.open .card{opacity:1;transition:opacity .18s ease .1s}
 .side-row.theme-row{justify-content:center;height:44px;padding:0}
@@ -679,12 +714,18 @@ html[data-theme="dark"] .chips.seg .chip.on{background:var(--surface);color:var(
               <circle cx="12" cy="13" r="4"></circle>
             </svg>
           </div>
-          <input type="file" id="fileInput" accept="image/*" multiple style="display:none">
+          <input type="file" id="fileInput" accept="image/*" multiple style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden">
           <div class="thumb-row" id="thumbRow"></div>
         </div>
 
         <div class="card">
-          <h2 class="card-title">确认单词</h2>
+          <h2 class="card-title">确认单词<span class="hint" id="wordPickCount"></span>
+            <span style="margin-left:auto;display:flex;gap:6px">
+              <button class="pick-btn" id="pickAllBtn">全选</button>
+              <button class="pick-btn" id="pickInvertBtn">反选</button>
+            </span>
+          </h2>
+          <div class="word-meta" id="wordMeta" style="display:none"></div>
           <div class="chips" id="wordChips"></div>
           <div class="add-word-row">
             <input class="input" id="manualWordInput" placeholder="手动添加单词，用空格或逗号分隔">
@@ -772,6 +813,13 @@ html[data-theme="dark"] .chips.seg .chip.on{background:var(--surface);color:var(
           </h2>
           <input class="input" id="wrongSearch" placeholder="搜索单词" autocomplete="off">
           <div class="chips seg" id="wrongFilter"></div>
+          <div class="pick-bar">
+            <span class="hint" id="wrongPickCount"></span>
+            <button class="pick-btn" id="wPickAllBtn">全选</button>
+            <button class="pick-btn" id="wPickInvertBtn">反选</button>
+            <button class="pick-btn" id="wPickHardBtn">错 3 次以上</button>
+            <button class="pick-btn" id="wPickLevelBtn">按难度</button>
+          </div>
           <div id="wrongList"></div>
           <div class="muted" id="wrongEmpty" style="text-align:center;padding:26px 0">
             错题本是空的。做完练习后，答错的单词会自动收进来。
@@ -936,6 +984,7 @@ html[data-theme="dark"] .chips.seg .chip.on{background:var(--surface);color:var(
 const LS = { settings:'wcf_settings', wrong:'wcf_wrongbook', diff:'wcf_diff', hist:'wcf_quiz_history' };
 const HIST_MAX = 30;
 const MAX_WORDS_PER_QUIZ = 15;
+const MIN_WORDS_PER_QUIZ = 4;
 const DIFFS = ['专升本','四级','六级','考研'];
 const DIFF_DESC = {
   '专升本':'专升本英语（词汇量约 3500，句子结构简单清晰，话题日常）',
@@ -1286,6 +1335,30 @@ $('#fetchModelsBtn').onclick = async ()=>{
 };
 
 /* ================= AI 调用 ================= */
+/* 优先用本站自己的 /llmproxy（Netlify 函数），失败再用线上中转，都没有才直连 */
+const REMOTE_PROXY_URL = 'https://37pblh5k0ou3f37lbax.traesite.cn/llmproxy';
+const NETLIFY_PROXY_URL = 'https://startling-moonbeam-4ce631.netlify.app/llmproxy';
+let proxyDead = false;   /* 本站 /llmproxy 若返回 404（函数没部署），后续直接跳过，少一次往返 */
+function proxyCandidates(){
+  const list = [];
+  const httpish = location.protocol === 'http:' || location.protocol === 'https:';
+  if(!httpish) return [NETLIFY_PROXY_URL, REMOTE_PROXY_URL];
+  const isLocal = /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(location.hostname);
+  if(!proxyDead) list.push(isLocal ? NETLIFY_PROXY_URL : '/llmproxy');
+  list.push(REMOTE_PROXY_URL);
+  return list;
+}
+async function proxyFetch(base, url, opt){
+  const res = await fetch(base, {
+    method:'POST',
+    headers:{ 'Content-Type':'application/json' },
+    signal: opt.signal,
+    body: JSON.stringify({ url, method: opt.method || 'POST', headers: opt.headers || {}, body: opt.body || null })
+  });
+  const ct = res.headers.get('content-type') || '';
+  if(res.status === 404 && !ct.includes('json')){ proxyDead = true; return null; }
+  return res;
+}
 async function apiFetch(url, opt){
   opt = opt || {};
   const direct = ()=>fetch(url, {
@@ -1294,16 +1367,23 @@ async function apiFetch(url, opt){
     signal: opt.signal,
     body: opt.body ? JSON.stringify(opt.body) : undefined
   });
-  if(location.protocol === 'http:' || location.protocol === 'https:'){
-    const res = await fetch('/llmproxy', {
-      method:'POST',
-      headers:{ 'Content-Type':'application/json' },
-      signal: opt.signal,
-      body: JSON.stringify({ url, method: opt.method || 'POST', headers: opt.headers || {}, body: opt.body || null })
-    });
-    const ct = res.headers.get('content-type') || '';
-    if(res.status === 404 && !ct.includes('json')) return direct();
-    return res;
+  let lastErr = null, lastBad = null;
+  for(const base of proxyCandidates()){
+    try{
+      const res = await proxyFetch(base, url, opt);
+      if(!res) continue;
+      if(res.status >= 500){ lastBad = res; continue; }
+      return res;
+    }catch(e){
+      if(e.name === 'AbortError') throw e;
+      lastErr = e;
+    }
+  }
+  if(lastBad) return lastBad;
+  if(lastErr){
+    const err = new Error('连不上 AI 中转（' + (lastErr.message || lastErr) + '）：' + proxyCandidates().join('、'));
+    err.cause = lastErr;
+    throw err;
   }
   return direct();
 }
@@ -1332,15 +1412,24 @@ async function chatOnce(messages, model, temperature, maxTokens){
   const ctrl = new AbortController();
   const timer = setTimeout(()=>ctrl.abort(), 300000);
   try{
-    const body = { model, messages, temperature, max_tokens:maxTokens };
-    if(/^glm-5\.3/i.test(model)) body.reasoning_effort = 'low';
-    else if(/doubao-seed.*-pro/i.test(model)) body.thinking = { type: 'disabled' };
-    const res = await apiFetch(settings.baseUrl.replace(/\/+$/,'') + '/chat/completions', {
+    const endpoint = settings.baseUrl.replace(/\/+$/,'') + '/chat/completions';
+    const mkBody = (withThinking) => {
+      const b = { model, messages, temperature, max_tokens:maxTokens };
+      if(/^glm-5\.3/i.test(model)) b.reasoning_effort = 'low';
+      else if(withThinking && /^doubao-seed/i.test(model)) b.thinking = { type:'disabled' };
+      return b;
+    };
+    const send = (b) => apiFetch(endpoint, {
       method:'POST',
       headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer ' + settings.apiKey },
       signal:ctrl.signal,
-      body
+      body:b
     });
+    let res = await send(mkBody(true));
+    if(res.status === 400){
+      const peek = await res.clone().text().catch(()=>'');
+      if(/thinking|reasoning/i.test(peek)) res = await send(mkBody(false));
+    }
     if(!res.ok){
       const t = await res.text().catch(()=>'');
       if(t.includes('"1305"') || t.includes('访问量过大')){
@@ -1349,7 +1438,10 @@ async function chatOnce(messages, model, temperature, maxTokens){
       if(t.includes('InvalidEndpointOrModelNotFound') || t.includes('does not exist or you do not have access')){
         throw new Error('模型 "' + model + '" 不可用。请到设置页点"获取模型列表"，从你的账号可用模型中点选填入');
       }
-      throw new Error('HTTP ' + res.status + ' ' + t.slice(0,160));
+      const brief = String(t).replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,120);
+      const e2 = new Error((res.status >= 500 ? 'AI 中转网关返回 ' + res.status + '（上游超时或不可用）' : 'HTTP ' + res.status) + (brief ? '：' + brief : ''));
+      e2.status = res.status;
+      throw e2;
     }
     const data = await res.json();
     const content = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
@@ -1357,7 +1449,7 @@ async function chatOnce(messages, model, temperature, maxTokens){
     return content;
   }catch(e){
     if(e.name === 'AbortError'){ const err = new Error('响应太慢已自动重试'); err.retryable = true; throw err; }
-    if(e instanceof TypeError) throw new Error('连不上 AI 接口：线上缺少 /llmproxy 中转函数，请重新部署');
+    if(e instanceof TypeError) throw new Error('连不上 AI 接口（' + e.message + '）。网页版请确认站点已部署 /llmproxy 函数；手机 App 请检查网络。');
     throw e;
   }finally{ clearTimeout(timer); }
 }
@@ -1434,6 +1526,27 @@ function renderThumbs(){
 }
 
 /* ================= 单词列表 ================= */
+/* 识别出的这一批词会存到本地，退出再进来还在，直到手动「清空」 */
+const RECOG_LS = 'wcf_recognized_words';
+let recogAt = 0;
+function saveRecog(){
+  try{
+    localStorage.setItem(RECOG_LS, JSON.stringify({
+      at: recogAt,
+      words: words,
+      unpicked: words.filter(w=>unpickedWords.has(w))
+    }));
+  }catch(e){}
+}
+function loadRecog(){
+  try{
+    const s = JSON.parse(localStorage.getItem(RECOG_LS) || 'null');
+    if(!s || !Array.isArray(s.words)) return;
+    words = s.words.filter(w=> typeof w === 'string' && w);
+    recogAt = Number(s.at) || 0;
+    (Array.isArray(s.unpicked) ? s.unpicked : []).forEach(w=> unpickedWords.add(w));
+  }catch(e){}
+}
 function addWords(list){
   let added = 0;
   (list||[]).forEach(raw=>{
@@ -1442,25 +1555,95 @@ function addWords(list){
       words.push(w); added++;
     }
   });
+  if(added && !recogAt) recogAt = Date.now();
+  if(added) saveRecog();
   renderWordChips();
   return added;
+}
+/* 识别出一批新词：替换掉上一批（用户选的就是"直接替换"） */
+function replaceWords(list){
+  words = (list||[]).slice();
+  words.forEach(w=> unpickedWords.delete(w));   // 新一批默认全选
+  recogAt = Date.now();
+  saveUnpicked();
+  renderWordChips();
+}
+/* 文章生成成功后，把这批用过的词从"确认单词"里去掉 */
+function consumeWords(list){
+  const used = new Set((list||[]).map(w=>norm(String(w))));
+  const before = words.length;
+  words = words.filter(w=> !used.has(norm(w)));
+  used.forEach(w=> unpickedWords.delete(w));
+  saveUnpicked();
+  renderWordChips();
+  const removed = before - words.length;
+  if(!removed) return;
+  if(!words.length){
+    toast('用过的 ' + removed + ' 个词已移走，这批用完了，识别新截图吧');
+  }else{
+    toast('用过的 ' + removed + ' 个词已移走，还剩 ' + words.length + ' 个');
+  }
+}
+/* 选择状态：新词默认选中，用户取消过的记住（跨会话） */
+const UNPICKED_LS = 'wcf_unpicked_words';
+let unpickedWords = new Set();
+try{ unpickedWords = new Set(JSON.parse(localStorage.getItem(UNPICKED_LS) || '[]')); }catch(e){ unpickedWords = new Set(); }
+loadRecog();
+function saveUnpicked(){
+  try{ localStorage.setItem(UNPICKED_LS, JSON.stringify([...unpickedWords])); }catch(e){}
+  saveRecog();
+}
+function isWordPicked(w){ return !unpickedWords.has(w); }
+function pickedWords(){ return words.filter(isWordPicked); }
+function renderWordPickCount(){
+  const el = $('#wordPickCount');
+  if(el) el.textContent = words.length ? '已选 ' + pickedWords().length + ' / ' + words.length : '';
+}
+function renderWordMeta(){
+  const el = $('#wordMeta');
+  if(!el) return;
+  if(!words.length){ el.style.display = 'none'; el.textContent = ''; return; }
+  el.style.display = '';
+  let prefix = '';
+  if(recogAt){
+    const d = new Date(recogAt);
+    const pad = n => String(n).padStart(2,'0');
+    prefix = (d.getMonth()+1) + '月' + d.getDate() + '日 ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ' 识别 · ';
+  }
+  el.textContent = prefix + words.length + ' 个词';
 }
 function renderWordChips(){
   const box = $('#wordChips');
   box.innerHTML = '';
-  words.forEach((w,i)=>{
+  words.forEach((w)=>{
     const c = document.createElement('span');
-    c.className = 'word-chip';
-    c.title = '点击查释义';
+    c.className = 'word-chip ' + (isWordPicked(w) ? 'on' : 'off');
+    c.title = '点一下选中/取消，长按查释义';
     c.appendChild(document.createTextNode(w));
-    const x = document.createElement('button');
-    x.className = 'x'; x.textContent = '×';
-    x.onclick = (e)=>{ e.stopPropagation(); words.splice(i,1); renderWordChips(); };
-    c.onclick = ()=>openWordPop(w, c);
-    c.appendChild(x);
+    let lp = null, fired = false;
+    c.addEventListener('pointerdown', ()=>{
+      fired = false; clearTimeout(lp);
+      lp = setTimeout(()=>{ fired = true; openWordPop(w, c); }, 450);
+    });
+    c.addEventListener('pointerup', ()=> clearTimeout(lp));
+    c.addEventListener('pointerleave', ()=> clearTimeout(lp));
+    c.addEventListener('pointercancel', ()=> clearTimeout(lp));
+    c.addEventListener('contextmenu', e=> e.preventDefault());
+    c.onclick = ()=>{
+      if(fired){ fired = false; return; }
+      if(unpickedWords.has(w)) unpickedWords.delete(w); else unpickedWords.add(w);
+      saveUnpicked(); renderWordChips();
+    };
     box.appendChild(c);
   });
+  renderWordPickCount();
+  renderWordMeta();
 }
+$('#pickAllBtn').onclick = ()=>{ words.forEach(w=>unpickedWords.delete(w)); saveUnpicked(); renderWordChips(); };
+$('#pickInvertBtn').onclick = ()=>{
+  words.forEach(w=>{ if(unpickedWords.has(w)) unpickedWords.delete(w); else unpickedWords.add(w); });
+  saveUnpicked(); renderWordChips();
+};
 $('#addWordBtn').onclick = ()=>{
   const v = $('#manualWordInput').value;
   if(!v.trim()) return;
@@ -1469,14 +1652,14 @@ $('#addWordBtn').onclick = ()=>{
   toast(n ? '已添加 ' + n + ' 个单词' : '没有可添加的单词');
 };
 $('#manualWordInput').addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); $('#addWordBtn').click(); } });
-$('#clearWordsBtn').onclick = ()=>{ words = []; renderWordChips(); };
+$('#clearWordsBtn').onclick = ()=>{ words = []; recogAt = 0; saveUnpicked(); renderWordChips(); };
 
 /* ================= 识别 ================= */
 const OCR_PROMPT = '你是一个单词识别助手。图片是用户备忘录的截图，里面抄写了英文单词（可能是手写或打印）。\n请识别出图中所有英文单词，要求：\n1. 只提取英文单词本身，修正明显的手写误认\n2. 忽略中文、序号、音标、标点和无关内容\n3. 去重，保持出现顺序，统一用小写\n只返回一个 JSON 数组，例如 ["abandon","ability"]，不要输出任何其他文字。';
 
 $('#recognizeBtn').onclick = async ()=>{
   if(demoMode){
-    addWords(DEMO_OCR_WORDS);
+    replaceWords(DEMO_OCR_WORDS);
     toast('演示模式：识别出 ' + DEMO_OCR_WORDS.length + ' 个单词');
     return;
   }
@@ -1498,14 +1681,20 @@ $('#recognizeBtn').onclick = async ()=>{
       const arr = extractJSON(content);
       if(Array.isArray(arr)) found = found.concat(arr);
     }
-    const n = addWords(found);
-    toast(n ? '识别完成，新增 ' + n + ' 个单词' : '识别完成，没有新增单词（可能已存在）');
+    const fresh = [];
+    (found||[]).forEach(raw=>{
+      const w = norm(String(raw));
+      if(w && /^[a-z][a-z' -]*[a-z]$|^[a-z]$/.test(w) && !fresh.includes(w)) fresh.push(w);
+    });
+    if(!fresh.length){ toast('识别完成，但这张截图里没找到英文单词'); return; }
+    replaceWords(fresh);
+    toast('识别完成，共 ' + fresh.length + ' 个单词（已替换上一批）');
   }catch(e){
     if(e.code === 'NO_KEY'){
       hideLoading();
       if(confirm('还没有配置 API Key。\n点"确定"先用演示模式体验完整流程，或稍后在设置页配置。')){
         enableDemo();
-        addWords(DEMO_OCR_WORDS);
+        replaceWords(DEMO_OCR_WORDS);
       }
       return;
     }
@@ -1543,24 +1732,26 @@ function buildGenPrompt(list){
     '难度要求：' + DIFF_DESC[difficulty] + '\n' +
     '要求：\n' +
     '1. 全文约 ' + articleRange(list.length) + '，单词越少句子越短，话题贴近学习、生活或成长，内容连贯积极\n' +
-    '2. 每个给定单词都要自然地出现在文章中，并替换为占位符 {{1}}、{{2}}……，占位符编号与上面单词列表的顺序一致\n' +
+    '2. 每个给定单词在文章中恰好出现一次，替换为占位符 {{1}}、{{2}}……，同一个词不要重复使用，占位符编号与上面单词列表的顺序一致\n' +
     '3. 给定单词必须以原形出现（不要改变时态或单复数），文章其他词汇符合难度要求\n' +
     '4. 提供整篇文章的中文翻译，以及每个单词的音标和常用中文释义\n' +
     '只返回一个 JSON 对象，不要任何其他文字，格式如下：\n' +
     '{"title":"英文标题","article":"含 {{1}} 等占位符的文章","translation":"中文翻译","words":[{"word":"单词","phonetic":"音标","meaning":"中文释义"}]}';
 }
 
-$('#generateBtn').onclick = ()=>{ startQuiz(words); };
+$('#generateBtn').onclick = ()=>{ startQuiz(pickedWords()); };
 
 async function startQuiz(sourceWords){
   let list = (sourceWords||[]).slice();
-  if(list.length < 3){ toast('至少需要 3 个单词才能出题'); return; }
+  if(!list.length){ toast('先点选要练的单词'); return; }
+  if(list.length < MIN_WORDS_PER_QUIZ){ toast('至少选 ' + MIN_WORDS_PER_QUIZ + ' 个单词才能出题'); return; }
   if(list.length > MAX_WORDS_PER_QUIZ){
-    list = shuffle(list).slice(0, MAX_WORDS_PER_QUIZ);
-    toast('单词较多，已随机选取 ' + MAX_WORDS_PER_QUIZ + ' 个');
+    toast('选得太多了，最多 ' + MAX_WORDS_PER_QUIZ + ' 个，先减少几个');
+    return;
   }
   if(demoMode){
     openQuiz(Object.assign({}, DEMO_QUIZ, { words:DEMO_QUIZ.words.map(w=>Object.assign({},w)) }), list, true);
+    consumeWords(list);
     return;
   }
   showLoading('AI 正在编写文章，约需 10~30 秒…');
@@ -1575,6 +1766,7 @@ async function startQuiz(sourceWords){
       words: data.words.map(w=>({ word:norm(w.word), phonetic:w.phonetic||'', meaning:w.meaning||'' }))
     }, list, false);
     pushHistory();
+    consumeWords(list);
   }catch(e){
     if(e.code === 'NO_KEY'){
       hideLoading();
@@ -1604,18 +1796,30 @@ function openQuiz(data, sourceWords, isDemo){
     answerMap:{},
     bankOrder:shuffle(data.words.map(w=>w.word))
   };
+  // AI 给的空号是词表下标，在文中是乱序的；这里按出现先后重排成 1..N
   const re = /\{\{(\d+)\}\}/g;
   let m;
+  const order = [];
   const seen = {};
   while((m = re.exec(data.article))){
     const n = parseInt(m[1],10);
-    if(!seen[n]){ seen[n] = true; quiz.blanks.push(n); }
+    if(!seen[n]){ seen[n] = true; order.push(n); }
   }
-  quiz.blanks.sort((a,b)=>a-b);
-  quiz.blanks.forEach(n=>{
-    const w = quiz.words[n-1];
-    quiz.answerMap[n] = w ? w.word : (sourceWords[n-1] || '');
+  const remap = {};
+  order.forEach((old, i)=>{ remap[old] = i + 1; });
+  const renum = (s) => String(s || '').replace(/\{\{(\d+)\}\}/g, (full, d) => {
+    const n = parseInt(d, 10);
+    return '{{' + (remap[n] || n) + '}}';
   });
+  const remappedAnswers = {};
+  order.forEach((old, i)=>{
+    const w = quiz.words[old-1];
+    remappedAnswers[i + 1] = w ? w.word : (sourceWords[old-1] || '');
+  });
+  quiz.article = renum(quiz.article);
+  quiz.translation = renum(quiz.translation);
+  quiz.answerMap = remappedAnswers;
+  quiz.blanks = order.map((old, i)=>i + 1);
   selectedWord = null;
   hideWordPop();
   $('#quizEmpty').style.display = 'none';
@@ -1961,6 +2165,19 @@ const WRONG_CATS = [{ id:'all', label:'全部' }]
   .concat([{ id:'none', label:'其他' }]);
 let wrongCat = 'all';
 let removeMode = false;
+/* 错题选择：默认一个都不勾，勾过的记住（跨会话） */
+const WPICK_LS = 'wcf_picked_wrong';
+let wrongPicked = new Set();
+try{ wrongPicked = new Set(JSON.parse(localStorage.getItem(WPICK_LS) || '[]')); }catch(e){ wrongPicked = new Set(); }
+function saveWrongPicked(){ try{ localStorage.setItem(WPICK_LS, JSON.stringify([...wrongPicked])); }catch(e){} }
+function pickedWrongWords(){ return [...wrongPicked].filter(w=>!!wrongBook[w]); }
+function updateWrongPickBar(){
+  const n = pickedWrongWords().length;
+  const el = $('#wrongPickCount');
+  if(el) el.textContent = '已选 ' + n + ' 个';
+  const b = $('#quizFromWrongBtn');
+  if(b) b.textContent = n ? '用选中的 ' + n + ' 个错词生成新文章' : '用选中的错词生成新文章';
+}
 $('#rmModeBtn').onclick = ()=>{
   removeMode = !removeMode;
   $('#rmModeBtn').classList.toggle('on', removeMode);
@@ -1992,13 +2209,18 @@ function renderWrongFilter(){
   });
 }
 $('#wrongSearch').addEventListener('input', renderWrong);
+function currentFilteredWrong(){
+  const q = ($('#wrongSearch').value || '').trim().toLowerCase();
+  return Object.entries(wrongBook)
+    .sort((a,b)=>b[1].count - a[1].count)
+    .filter(([w,info])=>(!q || w.toLowerCase().includes(q)) && matchWrongCat(w));
+}
 function renderWrong(){
   renderWrongFilter();
   const list = $('#wrongList');
   list.innerHTML = '';
-  const q = ($('#wrongSearch').value || '').trim().toLowerCase();
-  const entries = Object.entries(wrongBook).sort((a,b)=>b[1].count - a[1].count);
-  const filtered = entries.filter(([w,info])=>(!q || w.toLowerCase().includes(q)) && matchWrongCat(w));
+  const entries = Object.entries(wrongBook);
+  const filtered = currentFilteredWrong();
   $('#wrongCount').textContent = entries.length ? entries.length + ' 个错词' : '';
   $('#wrongEmpty').style.display = filtered.length ? 'none' : 'block';
   $('#wrongEmpty').textContent = entries.length
@@ -2012,18 +2234,37 @@ function renderWrong(){
   }
   filtered.forEach(([w,info])=>{
     const row = document.createElement('div');
-    row.className = 'wrong-item';
+    const on = wrongPicked.has(w);
+    row.className = 'wrong-item' + (on ? ' sel' : '');
+    const tick = document.createElement('span');
+    tick.className = 'wsel'; tick.textContent = on ? '✓' : '';
+    row.appendChild(tick);
     const wd = document.createElement('span'); wd.className = 'w'; wd.textContent = w;
-    wd.style.cursor = 'pointer'; wd.title = '点击查释义';
-    wd.onclick = ()=>openWordPop(w, wd);
+    wd.style.cursor = 'pointer'; wd.title = '点一下选中/取消，长按查释义';
     const cnt = document.createElement('span'); cnt.className = 'cnt'; cnt.textContent = '错 ' + info.count + ' 次';
     const lv = wordLevel(w);
     const lvBadge = document.createElement('span'); lvBadge.className = 'badge'; lvBadge.textContent = lv || '未分类';
     row.appendChild(wd); row.appendChild(lvBadge); row.appendChild(cnt);
+    let lp = null, fired = false;
+    row.addEventListener('pointerdown', ()=>{
+      fired = false; clearTimeout(lp);
+      lp = setTimeout(()=>{ fired = true; openWordPop(w, wd); }, 450);
+    });
+    row.addEventListener('pointerup', ()=> clearTimeout(lp));
+    row.addEventListener('pointerleave', ()=> clearTimeout(lp));
+    row.addEventListener('pointercancel', ()=> clearTimeout(lp));
+    row.addEventListener('contextmenu', e=> e.preventDefault());
+    row.onclick = ()=>{
+      if(fired){ fired = false; return; }
+      if(wrongPicked.has(w)) wrongPicked.delete(w); else wrongPicked.add(w);
+      saveWrongPicked(); renderWrong();
+    };
     if(removeMode){
       const rm = document.createElement('button');
       rm.className = 'btn small danger-ghost rm'; rm.textContent = '移除';
-      rm.onclick = ()=>{
+      rm.onclick = (e)=>{
+        e.stopPropagation();
+        wrongPicked.delete(w); saveWrongPicked();
         delete wrongBook[w]; saveWrong();
         if(!Object.keys(wrongBook).length){ removeMode = false; $('#rmModeBtn').classList.remove('on'); }
         renderWrong();
@@ -2032,14 +2273,33 @@ function renderWrong(){
     }
     list.appendChild(row);
   });
+  updateWrongPickBar();
 }
 $('#clearWrongBtn').onclick = ()=>{
-  wrongBook = {}; saveWrong(); renderWrong(); toast('错题本已清空');
+  wrongBook = {}; wrongPicked = new Set(); saveWrong(); saveWrongPicked(); renderWrong(); toast('错题本已清空');
 };
 $('#quizFromWrongBtn').onclick = ()=>{
-  const list = Object.keys(wrongBook);
-  if(list.length < 3){ toast('错词少于 3 个，先多做几篇练习吧'); return; }
+  const list = pickedWrongWords();
+  if(!list.length){ toast('先点选要练的错词'); return; }
   startQuiz(list);
+};
+$('#wPickAllBtn').onclick = ()=>{ currentFilteredWrong().forEach(([w])=>wrongPicked.add(w)); saveWrongPicked(); renderWrong(); };
+$('#wPickInvertBtn').onclick = ()=>{
+  currentFilteredWrong().forEach(([w])=>{ if(wrongPicked.has(w)) wrongPicked.delete(w); else wrongPicked.add(w); });
+  saveWrongPicked(); renderWrong();
+};
+$('#wPickHardBtn').onclick = ()=>{
+  const hard = currentFilteredWrong().filter(([w,info])=>info.count >= 3).map(([w])=>w);
+  if(!hard.length){ toast('当前筛选里没有错 3 次以上的词'); return; }
+  wrongPicked = new Set(hard); saveWrongPicked(); renderWrong();
+  toast('已选中错 3 次以上的 ' + hard.length + ' 个词');
+};
+$('#wPickLevelBtn').onclick = ()=>{
+  if(wrongCat === 'all'){ toast('先在上面选一个难度标签'); return; }
+  const list = currentFilteredWrong().map(([w])=>w);
+  if(!list.length){ toast('这个难度下还没有错词'); return; }
+  wrongPicked = new Set(list); saveWrongPicked(); renderWrong();
+  toast('已选中「' + wrongCat + '」的 ' + list.length + ' 个错词');
 };
 
 /* ================= 词典查询（0.20s 原位缩放） ================= */
@@ -2298,16 +2558,37 @@ $('#wpMore').onclick = ()=>{
   hideWordPop();
   if(w) openDict(w, a);
 };
-$('#wpSpeak').onclick = ()=>{
-  if(!popWord || !window.speechSynthesis) return;
+/* 发音：优先在线音频（WebView 里系统 TTS 常常没有英文声音），失败再退回 TTS */
+let speakAudio = null;
+let speakSeq = 0;
+function speakWord(word){
+  word = String(word || '').trim();
+  if(!word) return;
+  const seq = ++speakSeq;
   try{
+    if(!speakAudio){
+      speakAudio = new Audio();
+      speakAudio.preload = 'auto';
+    }
+    speakAudio.onerror = ()=>{ if(seq === speakSeq) speakFallback(word); };
+    speakAudio.src = 'https://dict.youdao.com/dictvoice?type=2&audio=' + encodeURIComponent(word);
+    const p = speakAudio.play();
+    if(p && p.catch) p.catch(()=>{ if(seq === speakSeq) speakFallback(word); });
+    return;
+  }catch(e){}
+  speakFallback(word);
+}
+function speakFallback(word){
+  try{
+    if(!window.speechSynthesis) return;
     speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(popWord);
+    const u = new SpeechSynthesisUtterance(word);
     u.lang = 'en-US';
     u.rate = .9;
     speechSynthesis.speak(u);
   }catch(e){}
-};
+}
+$('#wpSpeak').onclick = ()=> speakWord(popWord);
 
 /* ================= 演示模式 ================= */
 function enableDemo(){

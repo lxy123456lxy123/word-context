@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>词境填空 · 网络未连接</title>
+<style>
+  :root{ --bg:#f2f1ec; --card:#fff; --ink:#1c1d21; --sub:#6b6f76; --line:#e6e5df; --brand:#2a5ce6; }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#141518; --card:#1c1d21; --ink:#f2f3f5; --sub:#9aa0a8; --line:#2b2d33; }
+  }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body{
+    margin:0; min-height:100dvh; display:flex; align-items:center; justify-content:center;
+    padding:24px; background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  }
+  .box{
+    width:min(360px,100%); background:var(--card); border:1px solid var(--line);
+    border-radius:20px; padding:28px 22px; text-align:center;
+    box-shadow:0 8px 24px rgba(17,20,28,.06);
+  }
+  .mark{
+    width:56px; height:56px; margin:0 auto 16px; border-radius:16px;
+    background:var(--brand); color:#fff; display:flex; align-items:center; justify-content:center;
+    font-size:26px; font-weight:600;
+  }
+  h1{ font-size:17px; margin:0 0 8px; font-weight:600; }
+  p{ font-size:13.5px; line-height:1.7; color:var(--sub); margin:0 0 20px; }
+  button{
+    width:100%; height:46px; border:0; border-radius:12px; background:var(--brand); color:#fff;
+    font-size:15px; font-weight:600; font-family:inherit; cursor:pointer;
+  }
+  button:active{ transform:scale(.985); }
+</style>
+</head>
+<body>
+  <div class="box">
+    <div class="mark">词</div>
+    <h1>网络没连上</h1>
+    <p>词境填空的界面是联网加载的，检查一下 Wi-Fi 或流量，然后点下面重试。</p>
+    <button id="retry">重试</button>
+  </div>
+  <script>
+    document.getElementById('retry').addEventListener('click', function(){
+      location.replace('https://startling-moonbeam-4ce631.netlify.app/?r=' + Date.now());
+    });
+  </script>
+</body>
+</html>

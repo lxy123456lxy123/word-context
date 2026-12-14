@@ -1,9 +1,0 @@
-[build]
-  publish = "."
-  functions = "netlify/functions"
-
-[[redirects]]
-  from = "/llmproxy"
-  to = "/.netlify/functions/llmproxy"
-  status = 200
-  force = true
