@@ -1356,7 +1356,11 @@ async function proxyFetch(base, url, opt){
     body: JSON.stringify({ url, method: opt.method || 'POST', headers: opt.headers || {}, body: opt.body || null })
   });
   const ct = res.headers.get('content-type') || '';
-  if(res.status === 404 && !ct.includes('json')){ proxyDead = true; return null; }
+  /* 静态托管站对 POST 的回应：Netlify 是 404、GitHub Pages 是 405、个别 CDN 是 501，
+     且都是 HTML 而非 JSON。这类回应说明「本站没有中转函数」，应当跳过继续找下一个。 */
+  if(/^(404|405|501)$/.test(String(res.status)) && !ct.includes('json')){
+    proxyDead = true; return null;
+  }
   return res;
 }
 async function apiFetch(url, opt){

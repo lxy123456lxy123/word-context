@@ -1,5 +1,5 @@
-﻿/* 璇嶅濉┖ service worker锛氱綉缁滀紭鍏堬紙淇濊瘉鑷姩鏇存柊锛夛紝绂荤嚎鍥為€€缂撳瓨 */
-const CACHE = 'word-context-v5';
+/* 璇嶅濉┖ service worker锛氱綉缁滀紭鍏堬紙淇濊瘉鑷姩鏇存柊锛夛紝绂荤嚎鍥為€€缂撳瓨 */
+const CACHE = 'word-context-v6';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
