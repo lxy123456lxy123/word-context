@@ -647,8 +647,9 @@ html[data-theme="dark"] .chips.seg .chip.on{background:var(--surface);color:var(
 .wp-speak{
   margin-left:auto;width:32px;height:32px;flex:none;border:none;border-radius:8px;
   background:transparent;color:var(--muted);
-  display:flex;align-items:center;justify-content:center;
+  display:flex;align-items:center;justify-content:center;position:relative;
 }
+.wp-speak::after{content:'';position:absolute;inset:-6px}
 .wp-speak svg{width:16px;height:16px}
 .wp-ph{display:flex;align-items:center;gap:6px;margin-top:4px;color:var(--muted);font-size:13px}
 .wp-lang{font-size:10px;padding:2px 6px;border-radius:4px;background:var(--surface-2);color:var(--muted)}
@@ -1019,7 +1020,7 @@ const DEMO_QUIZ = {
 };
 
 /* ================= 状态 ================= */
-const BUILD_ID = '2026-12-14 18:31 / 跳静态托管中转';
+const BUILD_ID = '2026-12-15 21:25 / 错空释义与自动朗读';
 window.BUILD_ID = BUILD_ID;
 document.addEventListener('DOMContentLoaded', ()=>{
   const el = document.getElementById('buildStamp');
@@ -2031,7 +2032,7 @@ function updateBlankEl(b, n){
 }
 function onBlankClick(n){
   if(quiz.submitted){
-    const w = quiz.answerMap[n] || quiz.answers[n];
+    const w = quiz.answers[n] || quiz.answerMap[n];
     if(w) openWordPop(w, document.querySelector('.blank[data-n="' + n + '"]'));
     return;
   }
@@ -2549,6 +2550,7 @@ function openWordPop(rawWord, anchorEl){
   pop.classList.add('show');
   $('#popLayer').classList.add('show');
   positionPop(anchorEl);
+  speakWord(w);
   if(!reducedMotion()){
     pop.animate([
       { opacity:0, transform:'scale(.55)' },
